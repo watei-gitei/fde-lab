@@ -1,40 +1,19 @@
-# Day 1 - Hello FastAPI
+# FDE Lab · 求职作品集
 
-FDE 90 天计划第 1 个月的第一个交付物：一个能被别人调用的 HTTP 接口服务。
+面向 FDE（Forward Deployed Engineer / AI 应用交付）岗位的 90 天实战记录。
 
-## 接口
-
-| 方法 | 路径 | 说明 |
+| 项目 | 内容 | 技术 |
 |---|---|---|
-| GET | `/` | 服务信息 |
-| GET | `/health` | 健康检查 |
-| POST | `/echo` | 回显文本长度与前 50 字 |
-| POST | `/review` | 简历诊断：有 `DEEPSEEK_API_KEY` 走 DeepSeek，没有则返回 mock |
-| GET | `/docs` | 自动生成的接口文档（Swagger UI） |
+| [day1-fastapi](day1-fastapi/) | FastAPI 服务：`/review` 简历修改接口（有 key 调 DeepSeek，无 key 走 mock），Docker 镜像化 | FastAPI · Docker |
+| [day2-rag](day2-rag/) | 工程文档问答：脱敏节选语料 → 切块 → BM25 检索 → 摘录/大模型回答，带出处、越界拒答 | FastAPI · RAG · BM25 |
 
-## 本地跑
+## 进度
 
-```bash
-python -m venv .venv
-.venv/Scripts/activate        # Git Bash: source .venv/Scripts/activate
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-```
+- 第 1 月：接口服务 + 容器化（已完成）
+- 第 2 月：RAG 应用（进行中：最小闭环已完成）
+- 第 3 月：Agent + MCP 工具调用（计划）
 
-## Docker
+## 说明
 
-```bash
-docker build -t fde-day1:0.2 .
-docker run -d --name fde-day1 -p 8001:8000 fde-day1:0.2
-curl http://127.0.0.1:8001/health
-```
-
-## 接 DeepSeek（可选）
-
-在项目目录新建 `.env`（已在 .gitignore 中）：
-
-```
-DEEPSEEK_API_KEY=sk-你的key
-```
-
-重启服务后 `/review` 自动切到真实调用；不建 `.env` 就走 mock。
+- day2-rag 的 `corpus/` 为个人工程设计报告的**脱敏节选**，已删除姓名、学校、学号、指导教师等个人信息，且不是完整原稿。
+- 所有项目均可本地运行，接口文档在各自服务的 `/docs`。

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工程文档问答 · day2-rag</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --border: #e3e6ea;
+    --accent: #1a73e8;
+    --accent-weak: #e8f0fe;
+    --ok: #0f7b4f;
+    --warn: #a15c00;
+    --warn-bg: #fff6e5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    line-height: 1.65; font-size: 15px;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 36px 20px 60px; }
+  header h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .badges { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #eef1f4; color: #374151; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; margin-top: 18px;
+  }
+  textarea {
+    width: 100%; resize: vertical; min-height: 64px; padding: 12px 14px;
+    font: inherit; color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+    outline: none; background: #fafbfc;
+  }
+  textarea:focus { border-color: var(--accent); background: #fff; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 12px; flex-wrap: wrap; }
+  .samples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font-size: 13px; border: 1px solid var(--border); background: #fff; color: #374151;
+    padding: 4px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  button.ask {
+    font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: none;
+    padding: 8px 26px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+  }
+  button.ask:disabled { opacity: .55; cursor: default; }
+  .result { display: none; }
+  .result.show { display: block; }
+  .meta { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 12px; }
+  .tag { padding: 1px 9px; border-radius: 999px; font-weight: 600; }
+  .tag.llm { background: #e6f4ea; color: var(--ok); }
+  .tag.extract { background: var(--warn-bg); color: var(--warn); }
+  .tag.none { background: #fdecec; color: #b42318; }
+  .answer { white-space: pre-wrap; word-break: break-word; }
+  .sources { margin-top: 16px; border-top: 1px dashed var(--border); padding-top: 12px; }
+  .sources h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
+  .src { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fafbfc; }
+  .src .t { font-size: 13px; font-weight: 600; }
+  .src .p { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+  .hint { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  .err { color: #b42318; }
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>工程文档问答</h1>
+    <p>基于个人工程设计计算书的脱敏节选语料 · 检索增强问答（RAG）</p>
+    <div class="badges">
+      <span class="badge">FDE Lab · Day 2</span>
+      <span class="badge" id="stat">语料加载中…</span>
+    </div>
+  </header>
+
+  <div class="card">
+    <textarea id="q" placeholder="输入你的问题，例如：基坑开挖深度多少，采用什么支护形式？"></textarea>
+    <div class="row">
+      <div class="samples" id="samples"></div>
+      <button class="ask" id="askBtn">提问</button>
+    </div>
+  </div>
+
+  <div class="card result" id="result">
+    <div class="meta">
+      <span id="modeTag" class="tag"></span>
+      <span id="modeText" style="color: var(--muted)"></span>
+    </div>
+    <div class="answer" id="answer"></div>
+    <div class="sources" id="sourcesBox">
+      <h3>参考来源</h3>
+      <div id="sources"></div>
+    </div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+  <footer>
+    <span>语料为节选脱敏版，不含姓名、学校、学号、指导教师等个人信息</span>
+    <a href="/docs" target="_blank">接口文档（/docs）</a>
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const samples = [
+  "基坑开挖深度多少，采用什么支护形式？",
+  "素填土多厚，有没有负摩阻力？",
+  "地下水位埋深是多少？",
+  "监测项目有哪些？",
+  "项目经理的年薪是多少"
+];
+
+samples.forEach((s) => {
+  const b = document.createElement("button");
+  b.className = "chip";
+  b.textContent = s.length > 14 ? s.slice(0, 14) + "…" : s;
+  b.title = s;
+  b.onclick = () => { $("q").value = s; ask(); };
+  $("samples").appendChild(b);
+});
+
+fetch("/health").then((r) => r.json()).then((d) => {
+  $("stat").textContent = `已载入 ${d.chunks} 个片段`;
+}).catch(() => { $("stat").textContent = "服务状态读取失败"; });
+
+async function ask() {
+  const q = $("q").value.trim();
+  if (!q) return;
+  const btn = $("askBtn");
+  btn.disabled = true; btn.textContent = "思考中…";
+  try {
+    const res = await fetch("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q, top_k: 3 })
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    render(await res.json());
+  } catch (e) {
+    $("result").classList.add("show");
+    $("modeTag").className = "tag none"; $("modeTag").textContent = "请求失败";
+    $("modeText").textContent = "";
+    $("answer").textContent = "请求出错：" + e.message + "（检查服务是否在 8010 端口运行）";
+    $("sourcesBox").style.display = "none";
+  } finally {
+    btn.disabled = false; btn.textContent = "提问";
+  }
+}
+
+function render(d) {
+  $("result").classList.add("show");
+  const tag = $("modeTag"), txt = $("modeText"), hint = $("hint");
+  if (d.mode === "llm") {
+    tag.className = "tag llm"; tag.textContent = "大模型回答";
+    txt.textContent = "已调用 DeepSeek，仅依据检索到的资料作答";
+    hint.textContent = "";
+  } else if (d.mode === "extract") {
+    tag.className = "tag extract"; tag.textContent = "原文摘录";
+    txt.textContent = "未配置 DEEPSEEK_API_KEY，未调用大模型";
+    hint.textContent = "想让它把片段组织成连贯的回答：在项目目录建 .env 写入 DEEPSEEK_API_KEY，重启服务即可。";
+  } else {
+    tag.className = "tag none"; tag.textContent = "未找到";
+    txt.textContent = "资料中没有找到相关内容，拒答";
+    hint.textContent = "这个问题不在语料范围内，系统不会编造答案。";
+  }
+  $("answer").textContent = d.answer;
+  const box = $("sourcesBox");
+  const list = $("sources");
+  list.innerHTML = "";
+  if (d.sources && d.sources.length) {
+    box.style.display = "block";
+    d.sources.forEach((s) => {
+      const el = document.createElement("div");
+      el.className = "src";
+      const t = document.createElement("div");
+      t.className = "t";
+      t.textContent = `[${s.ref}] ${s.doc} · ${s.heading}（相关度 ${s.score}）`;
+      const p = document.createElement("div");
+      p.className = "p";
+      p.textContent = s.preview + "…";
+      el.appendChild(t); el.appendChild(p);
+      list.appendChild(el);
+    });
+  } else {
+    box.style.display = "none";
+  }
+}
+
+$("askBtn").onclick = ask;
+$("q").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask();
+});
+</script>
+</body>
+</html>
